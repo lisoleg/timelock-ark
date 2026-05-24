@@ -1,0 +1,37 @@
+sequenceDiagram
+    actor Human as 碳基守护者
+    participant Front as 前端React
+    participant API as Flask API
+    participant CSvc as ContractService
+    participant BSvc as BlockchainService
+    participant SC as Solidity合约
+    participant Acct as LayeredAccount合约
+    participant DB as SQLite
+
+    Human->>Front: 点击"执行交换"
+    Note over Human: 输入 E_delta=+100, S_delta=+50
+    Front->>API: POST /api/contract/contracts/:id/exchange {E_delta, S_delta}
+    API->>CSvc: execute_exchange(contract_id, E_delta, S_delta)
+    
+    CSvc->>CSvc: simulate_pareto_check(E_delta, S_delta)
+    Note over CSvc: 检查交换后双方效用是否<br/>均不劣于交换前
+    
+    alt 帕累托验证失败
+        CSvc-->>API: {pareto_valid: false, reason}
+        API-->>Front: {code: 400, message: "帕累托改进验证失败"}
+        Front-->>Human: 显示验证失败原因
+    else 帕累托验证通过
+        CSvc->>BSvc: call_contract("executeExchange", E_delta, S_delta)
+        BSvc->>SC: executeExchange(E_delta, S_delta)
+        SC->>SC: 验证帕累托改进（链上）
+        SC->>Acct: 更新L2运营层余额
+        Acct-->>SC: {L1, L2, L3}
+        SC-->>BSvc: tx_receipt {events: ExchangeExecuted}
+        BSvc-->>CSvc: {success: true, on_chain_state}
+        
+        CSvc->>DB: UPDATE cs_contracts SET human_energy, agi_negentropy
+        CSvc->>DB: INSERT governance_events {exchange event}
+        CSvc-->>API: {pareto_valid: true, new_state}
+        API-->>Front: {code: 200, data: {new_state}}
+        Front-->>Human: 显示交换成功 + 更新可视化
+    end

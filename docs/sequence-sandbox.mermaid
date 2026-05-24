@@ -1,0 +1,46 @@
+sequenceDiagram
+    actor AGI as 硅基智能体
+    participant SB as SandboxService
+    participant GW as 审核网关
+    participant DB as SQLite
+    actor Human as 碳基守护者
+    participant Front as 前端React
+    participant API as Flask API
+    participant Veto as 否决权服务
+
+    AGI->>SB: submit_io_request(instance_id, direction=output, content)
+    SB->>GW: enqueue_request(request)
+    GW->>GW: check_quota(instance_id)
+    
+    alt 资源配额已满
+        GW-->>SB: {status: "rejected", reason: "quota_exceeded"}
+        SB-->>AGI: 请求被拒绝
+    else 配额充足
+        GW->>DB: INSERT io_requests {status: "pending"}
+        GW-->>SB: {request_id, status: "pending"}
+        
+        Note over Human,Front: 审核网关推送待审核通知
+        
+        Human->>Front: 查看I/O请求队列
+        Front->>API: GET /api/sandbox/instances/:id/io-requests
+        API-->>Front: {pending_requests}
+        Front-->>Human: 显示待审核列表
+        
+        alt 人类批准
+            Human->>Front: 点击"批准"
+            Front->>API: POST /api/governance/approve-io {request_id, approved: true}
+            API->>Veto: approve_request(request_id)
+            Veto->>DB: UPDATE io_requests SET status="approved"
+            Veto->>SB: deliver_approved_output(request_id)
+            SB-->>AGI: 输出已放行
+        else 人类否决
+            Human->>Front: 点击"紧急否决"
+            Front->>API: POST /api/governance/veto {instance_id, request_id}
+            API->>Veto: veto_output(instance_id, request_id)
+            Veto->>DB: UPDATE io_requests SET status="vetoed"
+            Veto->>DB: INSERT governance_events {veto event}
+            Veto-->>API: {vetoed: true}
+            API-->>Front: {code: 200, data: {vetoed: true}}
+            Front-->>Human: 显示否决成功 + 告警
+        end
+    end

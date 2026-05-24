@@ -1,0 +1,123 @@
+classDiagram
+    direction TB
+
+    class TimeLockChain {
+        +str chain_id
+        +str name
+        +int total_layers
+        +str status
+        +str seed_hash
+        +str end_hash
+        +int difficulty
+        +float created_at
+        +float completed_at
+        +create_chain(name, layers, params) TimeLockChain
+        +get_layer(layer_index) LockLayer
+        +verify_integrity() bool
+        +try_decrypt(layer_index) DecryptResult
+    }
+
+    class LockLayer {
+        +str layer_id
+        +str chain_id
+        +int layer_index
+        +str encrypted_data
+        +str decryption_key_hash
+        +float unlock_time
+        +str merkle_root
+        +bool is_unlocked
+        +decrypt(vdf_key) str
+        +generate_proof() MerkleProof
+        +check_unlockable() bool
+    }
+
+    class CarbonSiliconContract {
+        +str contract_id
+        +str on_chain_address
+        +str status
+        +float human_energy
+        +float agi_negentropy
+        +str pareto_status
+        +float created_at
+        +deploy(initial_params) CarbonSiliconContract
+        +execute_exchange(E_delta, S_delta) ExchangeResult
+        +verify_pareto() ParetoResult
+        +get_state() ContractState
+    }
+
+    class LayeredAccount {
+        +str account_id
+        +str owner_type
+        +float L1_survival
+        +float L2_operation
+        +float L3_liability
+        +str contract_id
+        +deposit(amount, layer) bool
+        +withdraw(amount, layer) bool
+        +transfer(from_layer, to_layer, amount) bool
+        +get_balance() AccountBalance
+    }
+
+    class PersonalityLock {
+        +str lock_id
+        +str agi_instance_id
+        +float phi_value
+        +float phi_threshold
+        +str permission_level
+        +bool metacognitive_passed
+        +float last_evaluated
+        +evaluate_phi() PhiResult
+        +run_metacognitive_test() TestResult
+        +check_unlock() PermissionLevel
+    }
+
+    class SandboxInstance {
+        +str instance_id
+        +str agi_name
+        +str status
+        +float phi_value
+        +str permission_level
+        +dict resource_quota
+        +dict resource_usage
+        +str contract_id
+        +create_instance(config) SandboxInstance
+        +submit_io_request(request) IORequest
+        +veto_output(request_id) VetoResult
+        +batch_veto(request_ids) VetoResult
+        +get_resource_usage() ResourceUsage
+        +shutdown() bool
+    }
+
+    class IORequest {
+        +str request_id
+        +str instance_id
+        +str direction
+        +str content_type
+        +str content
+        +str status
+        +float submitted_at
+        +str reviewer_id
+        +approve() bool
+        +reject() bool
+        +veto() bool
+    }
+
+    class GovernanceEvent {
+        +str event_id
+        +str event_type
+        +str source
+        +str description
+        +dict metadata
+        +float timestamp
+        +to_dict() dict
+    }
+
+    TimeLockChain "1" --> "*" LockLayer : contains
+    CarbonSiliconContract "1" --> "1" LayeredAccount : manages
+    CarbonSiliconContract "1" --> "1" PersonalityLock : evaluates
+    SandboxInstance "1" --> "*" IORequest : processes
+    SandboxInstance "1" --> "1" PersonalityLock : bound_to
+    SandboxInstance "1" --> "1" CarbonSiliconContract : governed_by
+    GovernanceEvent "1" --> "1" TimeLockChain : references
+    GovernanceEvent "1" --> "1" CarbonSiliconContract : references
+    GovernanceEvent "1" --> "1" SandboxInstance : references

@@ -1,0 +1,56 @@
+sequenceDiagram
+    actor User as 合约设计者
+    participant Front as 前端React
+    participant API as Flask API
+    participant TLSvc as TimeLockService
+    participant Crypto as 密码学引擎
+    participant VDF as VDF引擎
+    participant HC as 哈希链引擎
+    participant Enc as 多层加密引擎
+    participant DB as SQLite
+
+    User->>Front: 点击"创建新锁链"
+    Front->>API: POST /api/timelock/chains {name, layers, params}
+    API->>TLSvc: create_chain(name, layers, params)
+    
+    TLSvc->>HC: generate_chain(seed, difficulty=N)
+    HC-->>TLSvc: {seed_hash, end_hash, intermediate_hashes}
+    
+    TLSvc->>VDF: setup(vdf_params)
+    VDF-->>TLSvc: {vdf_setup_params}
+    
+    TLSvc->>Enc: layered_encrypt(plaintext_layers, vdf_keys)
+    Note over Enc: C_i = Enc_i(C_{i-1} || K_{i-1}, K_i)<br/>从最内层向外层嵌套加密
+    Enc-->>TLSvc: {encrypted_layers, merkle_roots}
+    
+    TLSvc->>DB: INSERT time_lock_chains + lock_layers
+    TLSvc-->>API: {chain_id, status: "running"}
+    API-->>Front: {code: 200, data: {chain_id}}
+    Front-->>User: 显示锁链创建成功
+
+    Note over User,DB: === 渐进式解密流程 ===
+
+    User->>Front: 点击"尝试解密 L2"
+    Front->>API: POST /api/timelock/chains/:id/decrypt/2
+    API->>TLSvc: try_decrypt(chain_id, layer_index=2)
+    
+    TLSvc->>DB: SELECT lock_layers WHERE chain_id AND layer_index=2
+    TLSvc->>TLSvc: check current_time >= unlock_time
+    
+    alt 时间未到
+        TLSvc->>VDF: eval(vdf_setup, t_remaining)
+        VDF-->>TLSvc: {proof}
+        TLSvc->>VDF: verify(vdf_setup, proof)
+        VDF-->>TLSvc: {valid: false, reason: "time_not_reached"}
+        TLSvc-->>API: {error: "layer_not_unlockable"}
+        API-->>Front: {code: 403, message: "该层尚未到解锁时间"}
+    else 时间已到
+        TLSvc->>VDF: derive_key(vdf_setup, layer_index)
+        VDF-->>TLSvc: {decryption_key}
+        TLSvc->>Enc: decrypt_layer(encrypted_data, key, layer_index)
+        Enc-->>TLSvc: {decrypted_content, verified: true}
+        TLSvc->>DB: UPDATE lock_layers SET is_unlocked=1
+        TLSvc-->>API: {decrypted, proof}
+        API-->>Front: {code: 200, data: {decrypted, proof}}
+        Front-->>User: 显示解密内容
+    end
